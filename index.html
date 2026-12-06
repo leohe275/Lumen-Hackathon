@@ -22,6 +22,11 @@
     nav { display:flex; gap:12px 28px; flex-wrap:wrap; margin-top:14px; }
     a { color:#f1d6a9; text-underline-offset:4px; }
     a:focus-visible,video:focus-visible { outline:2px solid #f1d6a9; outline-offset:4px; }
+    .quality[hidden] { display:none; }
+    .quality { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-top:14px; color:#f1e7e6; font-size:14px; }
+    .quality select { font:inherit; color:inherit; background:#342935; border:1px solid #84717d; border-radius:6px; padding:5px 7px; }
+    .quality select:focus-visible { outline:2px solid #f1d6a9; outline-offset:3px; }
+    #quality-status { color:#dccbd3; }
   </style>
 </head>
 <body>
@@ -31,6 +36,16 @@
       <source src="media/lumen-v3-1080p-b28058488905.mp4" type="video/mp4">
       <a href="media/lumen-v3-1080p-b28058488905.mp4">打开 MP4 文件</a>
     </video>
+    <div class="quality" id="quality-controls" hidden data-low-source="media/lumen-v3-720p-81778710b3e7.mp4">
+      <label for="quality-mode">播放清晰度</label>
+      <select id="quality-mode">
+        <option value="auto" selected>自动</option>
+        <option value="hd">1080P 高清</option>
+        <option value="sd">720P 省流</option>
+      </select>
+      <span role="status" aria-live="polite" id="quality-status"></span>
+    </div>
+    <noscript><p><a href="media/lumen-v3-720p-81778710b3e7.mp4">打开 720P 省流版</a></p></noscript>
     <p>一杯手冲，让绥绥有了一个想弄明白的问题。顺着这段经历，看她如何学习，换一台设备又怎样找回她。片尾的实体伙伴是未来设计构想，尚未实现。</p>
     <nav aria-label="影片和比赛项目">
       <a href="https://150.109.158.220/lumen-demo/#/companion">与绥绥聊聊</a>
@@ -38,5 +53,169 @@
       <a href="media/lumen-v3-1080p-b28058488905.mp4" download>下载本片（1080P · 12.5 MB）</a>
     </nav>
   </main>
+<script>
+(() => {
+  const video = document.querySelector('video');
+  const controls = document.getElementById('quality-controls');
+  const menu = document.getElementById('quality-mode');
+  const status = document.getElementById('quality-status');
+  const urls = {
+    hd: new URL(video.querySelector('source').getAttribute('src'), document.baseURI).href,
+    sd: new URL(controls.dataset.lowSource, document.baseURI).href
+  };
+  const labels = {hd: '1080P', sd: '720P'};
+  let source = 'hd';
+  let epoch = 0;
+  let transition = null;
+  let autoUsed = false;
+  let trustedIntent = false;
+  let rendered = false;
+  let startTimer = 0;
+  let stallTimer = 0;
+  let waitingAt = 0;
+  let sustainedStalls = [];
+
+  function feedback(message) {
+    status.textContent = message;
+    status.dataset.source = source;
+  }
+  function clearTimers() {
+    clearTimeout(startTimer);
+    clearTimeout(stallTimer);
+    waitingAt = 0;
+  }
+  function watchable() {
+    return trustedIntent && !document.hidden && !video.paused && !video.seeking &&
+      !video.ended && !video.error && !transition;
+  }
+  function autoEligible() {
+    return menu.value === 'auto' && source === 'hd' && !autoUsed && watchable();
+  }
+  function poorLink() {
+    const net = navigator.connection;
+    return !!net && (net.saveData || (net.downlink > 0 && net.downlink <= 0.9));
+  }
+  function switchSource(target, reason) {
+    if (target === source) {
+      feedback('当前为 ' + labels[source] + '。');
+      return;
+    }
+    const at = transition ? transition.at : video.currentTime;
+    const resume = !video.paused && !video.ended;
+    const token = ++epoch;
+    clearTimers();
+    sustainedStalls = [];
+    rendered = false;
+    transition = {at: Number.isFinite(at) ? at : 0, token};
+    source = target;
+    feedback(reason + '正在载入 ' + labels[target] + '。');
+    video.src = urls[target];
+    video.load();
+    // Setting the default playback position also works before metadata in supporting browsers.
+    if (at > 0) { try { video.currentTime = at; } catch {} }
+    if (resume) {
+      video.play().catch(error => {
+        if (token === epoch && error.name === 'NotAllowedError') {
+          feedback('已选择 ' + labels[target] + '，请按播放继续。');
+        }
+      });
+    }
+  }
+  function drop(reason) {
+    if (!autoEligible()) return;
+    autoUsed = true;
+    switchSource('sd', reason);
+  }
+  function startWatch() {
+    clearTimeout(startTimer);
+    if (!autoEligible() || rendered) return;
+    const token = epoch;
+    startTimer = setTimeout(() => {
+      if (token === epoch && !rendered && autoEligible()) drop('起播等待较长，');
+    }, 5000);
+  }
+  function watchFrame() {
+    const token = epoch;
+    if ('requestVideoFrameCallback' in video) {
+      video.requestVideoFrameCallback(() => {
+        if (epoch === token && !video.paused && !video.ended) {
+          rendered = true;
+          clearTimeout(startTimer);
+        }
+      });
+    }
+    startWatch();
+  }
+  // Safari without User Activation API uses the trusted pointer/key arriving at the player.
+  for (const type of ['pointerdown', 'keydown']) {
+    video.addEventListener(type, event => { if (event.isTrusted) trustedIntent = true; }, true);
+  }
+  video.addEventListener('play', event => {
+    if (event.isTrusted && navigator.userActivation?.hasBeenActive) trustedIntent = true;
+    watchFrame();
+  });
+  video.addEventListener('loadedmetadata', () => {
+    if (!transition || video.currentSrc !== urls[source]) return;
+    const at = Math.min(transition.at, Number.isFinite(video.duration) ? video.duration : transition.at);
+    if (at > 0 && Math.abs(video.currentTime - at) > 0.1) {
+      try { video.currentTime = at; } catch {}
+    }
+    transition = null;
+    feedback((menu.value === 'auto' && source === 'sd' ? '已自动切换为 ' : '当前为 ') + labels[source] + '。');
+    if (!video.paused) watchFrame();
+  });
+  video.addEventListener('waiting', () => {
+    if (!rendered || !autoEligible() || waitingAt) return;
+    waitingAt = performance.now();
+    const token = epoch;
+    sustainedStalls = sustainedStalls.filter(x => waitingAt - x < 30000);
+    // The second substantial pause in 30s, or one uninterrupted long pause.
+    const delay = sustainedStalls.length ? 1400 : 6500;
+    stallTimer = setTimeout(() => {
+      if (token === epoch && waitingAt && autoEligible() && video.readyState < 3) {
+        drop('播放正在缓冲，');
+      }
+    }, delay);
+  });
+  video.addEventListener('playing', () => {
+    if (waitingAt && performance.now() - waitingAt >= 1400) sustainedStalls.push(performance.now());
+    clearTimeout(stallTimer);
+    waitingAt = 0;
+    if (!('requestVideoFrameCallback' in video)) {
+      rendered = true;
+      clearTimeout(startTimer);
+    }
+  });
+  for (const type of ['pause', 'seeking', 'ended', 'error']) {
+    video.addEventListener(type, clearTimers);
+  }
+  video.addEventListener('error', () => {
+    feedback('视频暂时未能载入。可选择另一清晰度重试，或下载本片观看。');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimers();
+    else if (!video.paused && !rendered) watchFrame();
+  });
+  menu.addEventListener('change', () => {
+    clearTimers();
+    if (menu.value !== 'auto') {
+      switchSource(menu.value, '');
+    } else if (poorLink() && source === 'hd') {
+      autoUsed = true;
+      switchSource('sd', '按当前网络，');
+    } else {
+      feedback('自动模式，当前为 ' + labels[source] + '。');
+      if (!video.paused) startWatch();
+    }
+  });
+  controls.hidden = false;
+  if (poorLink()) {
+    autoUsed = true;
+    switchSource('sd', '按当前网络，');
+  } else {
+    feedback('当前为 1080P。');
+  }
+})();
+</script>
 </body>
 </html>

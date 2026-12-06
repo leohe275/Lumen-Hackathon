@@ -6,6 +6,8 @@
 
 **[打开比赛体验](https://150.109.158.220/lumen-demo/#/companion)**　·　**[观看 90 秒宣传片 V3 · 1080P](https://leohe275.github.io/Lumen-Hackathon/)**　·　[产品说明计划书](docs/product-plan.md)　·　[评委体验指南](docs/experience.md)　·　[技术架构与验证范围](docs/architecture.md)
 
+视频默认以 1080P 播放，网络较慢时可自动转为 720P，也可以在播放器下方自行选择清晰度。
+
 用普通浏览器即可作为独立访客进入，无需注册、邀请码或自备模型密钥。手机上的聊天区在狐狸下方。
 
 ## 一起读过的内容，下一次还能用上吗？
