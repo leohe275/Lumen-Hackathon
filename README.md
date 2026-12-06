@@ -4,7 +4,7 @@
 
 绥绥（suí suí）是一个会记住共同经历的数字伙伴。你在首页告诉她一件小事，她可以在下一次聊天中接着问；遇到她也想弄明白的问题，你们还可以一起查资料，再决定把什么留下来。
 
-**[打开比赛体验](https://150.109.158.220/lumen-demo/#/companion)**　·　**[观看正式宣传片 · 3 分 11 秒](https://leohe275.github.io/Lumen-Hackathon/)**　·　[产品说明计划书](docs/product-plan.md)　·　[评委体验指南](docs/experience.md)　·　[技术架构与验证范围](docs/architecture.md)
+**[打开比赛体验](https://150.109.158.220/lumen-demo/#/companion)**　·　**[观看 90 秒精华版 · 1080P](https://leohe275.github.io/Lumen-Hackathon/)**　·　[产品说明计划书](docs/product-plan.md)　·　[评委体验指南](docs/experience.md)　·　[技术架构与验证范围](docs/architecture.md)
 
 用普通浏览器即可作为独立访客进入，无需注册、邀请码或自备模型密钥。手机上的聊天区在狐狸下方。
 
